@@ -12,6 +12,7 @@ const PUBLIC_SHOWCASES = [
   'file-explorer',
   'floating-clock',
   'native-texture-canvas',
+  'node-api-module',
   'system-monitor',
   'todolist',
 ];
@@ -32,6 +33,19 @@ const NATIVE_TEXTURE_CANVAS_RELEASE_FILES = [
   'dist/desktop/.lynxtron/native/node_modules/lynxtron-native-texture-canvas/package.json',
   'dist/desktop/.lynxtron/native/node_modules/lynxtron-native-texture-canvas/lynx.lib.json',
   'dist/desktop/.lynxtron/native/node_modules/lynxtron-native-texture-canvas/build/Release/native_texture_canvas_module.node',
+];
+
+const NODE_API_MODULE_RELEASE_FILES = [
+  'main.cjs',
+  'assemble-desktop.cjs',
+  'build-native.cjs',
+  'native_hash.cc',
+  'CMakeLists.txt',
+  'lynx.config.ts',
+  'preview-image.webp',
+  'thumbnail.png',
+  'thumbnail.svg',
+  'dist/desktop/build/native_hash.node',
 ];
 
 const PRIVATE_SHOWCASES = [
@@ -102,6 +116,9 @@ test('npm packs retain release files and exclude intermediate output', () => {
       if (name === 'native-texture-canvas') {
         fixtureFiles.push(...NATIVE_TEXTURE_CANVAS_RELEASE_FILES);
       }
+      if (name === 'node-api-module') {
+        fixtureFiles.push(...NODE_API_MODULE_RELEASE_FILES);
+      }
       if (name === 'benchmark') {
         fixtureFiles.push('release-size.test.mjs');
       }
@@ -131,6 +148,11 @@ test('npm packs retain release files and exclude intermediate output', () => {
       }
       if (name === 'native-texture-canvas') {
         for (const file of NATIVE_TEXTURE_CANVAS_RELEASE_FILES) {
+          assert.ok(packedFiles.includes(file), `${name} must pack ${file}`);
+        }
+      }
+      if (name === 'node-api-module') {
+        for (const file of NODE_API_MODULE_RELEASE_FILES) {
           assert.ok(packedFiles.includes(file), `${name} must pack ${file}`);
         }
       }

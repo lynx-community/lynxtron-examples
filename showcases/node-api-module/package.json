@@ -1,0 +1,58 @@
+{
+  "name": "@lynxtron-examples/node-api-module",
+  "version": "0.1.0",
+  "description": "Register a C++ Weak Node-API native module directly in Lynx NativeModules with zero IPC.",
+  "main": "main.cjs",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynx-community/lynxtron-examples.git",
+    "directory": "showcases/node-api-module"
+  },
+  "files": [
+    "main.cjs",
+    "assemble-desktop.cjs",
+    "build-native.cjs",
+    "native_hash.cc",
+    "CMakeLists.txt",
+    "lynx.config.ts",
+    "src",
+    "dist/desktop/**/*",
+    "preview-image.webp",
+    "thumbnail.png",
+    "thumbnail.svg"
+  ],
+  "scripts": {
+    "build:native-module": "node build-native.cjs && rspeedy build",
+    "start": "lynxtron .",
+    "build": "node build-native.cjs && cross-env SHOWCASE_LAYOUT=1 rspeedy build && node assemble-desktop.cjs",
+    "start:showcase": "npm run build && lynxtron ./dist/desktop",
+    "test": "npm run build && node --test native-module.test.cjs"
+  },
+  "showcase": {
+    "description": "Call a C++ Weak Node-API module directly from Lynx NativeModules with zero IPC",
+    "thumbnail": "thumbnail.png",
+    "tags": [
+      "node-api",
+      "native",
+      "c++",
+      "intermediate"
+    ],
+    "minToolchainVersion": "0.0.1"
+  },
+  "dependencies": {
+    "@lynx-js/lynxtron": "catalog:",
+    "@lynx-js/react": "catalog:"
+  },
+  "devDependencies": {
+    "@lynx-js/lynx-library-headers": "catalog:",
+    "@lynx-js/rspeedy": "catalog:",
+    "@lynx-js/types": "catalog:",
+    "@lynxtron-examples/config": "workspace:*",
+    "@types/node": "^22.20.0",
+    "cross-env": "catalog:",
+    "typescript": "catalog:"
+  }
+}
