@@ -133,6 +133,22 @@
       "distribution": "release"
     },
     {
+      "name": "@lynxtron-examples/node-api-module",
+      "description": "Call a C++ Weak Node-API module directly from Lynx NativeModules with zero IPC",
+      "path": "showcases/node-api-module",
+      "thumbnail": "showcases/node-api-module/thumbnail.png",
+      "tags": [
+        "node-api",
+        "native",
+        "c++",
+        "intermediate"
+      ],
+      "targets": [
+        "desktop"
+      ],
+      "distribution": "release"
+    },
+    {
       "name": "@lynxtron-examples/pc-mouse-cursor",
       "description": "Single-screen desktop demo for mouse move, hover, and cursor states",
       "path": "showcases/pc-mouse-cursor",
