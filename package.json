@@ -1,5 +1,6 @@
 {
   "name": "lynxtron-show-cases",
+  "private": true,
   "version": "0.0.1",
   "scripts": {
     "build": "pnpm -r --filter=!@lynxtron-examples/codex-demo run build",
@@ -7,7 +8,8 @@
     "lint": "pnpm -r run lint",
     "changeset": "changeset",
     "version-packages": "changeset version",
-    "release": "pnpm build && pnpm --filter @lynxtron-examples/cross-platform-notes run build:web && changeset publish --no-git-tag",
+    "build:npm": "node scripts/build-npm-packages.mjs",
+    "release": "pnpm run build:npm && changeset publish --no-git-tag",
     "generate-registry": "node --experimental-strip-types scripts/generate-registry.ts",
     "local-registry": "node scripts/preview.mjs",
     "local-registry:build": "node scripts/preview.mjs --no-launch",
@@ -15,10 +17,11 @@
     "preview:build": "node scripts/preview.mjs --no-launch"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.27.0",
+    "@changesets/cli": "3.2.0",
     "app-builder-lib": "26.13.0",
     "dmg-builder": "26.13.0",
     "electron-builder-squirrel-windows": "26.13.0",
+    "pkg-pr-new": "0.0.96",
     "verdaccio": "6.3.2"
   },
   "engines": {

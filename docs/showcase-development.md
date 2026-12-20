@@ -495,8 +495,8 @@ GH_TOKEN=$(gh auth token) \
 
 ## Release
 
-Releases are driven by [Changesets](https://github.com/changesets/changesets) and
-GitHub Actions. There is no manual `npm publish` or hand-cut tag.
+Routine releases use [Changesets](https://github.com/changesets/changesets) and
+GitHub Actions. A new npm package needs a one-time maintainer bootstrap.
 
 ### 1. Add a changeset with your change
 
@@ -510,9 +510,49 @@ Pick the affected packages and a bump level (`patch` / `minor` / `major`), then
 commit the generated `.changeset/*.md` file. CI checks (`changeset status`) fail a
 PR that changes source without a changeset.
 
-Note: showcases and `lynxtron-go` are `private`, but `.changeset/config.json` sets
-`privatePackages.version: true`, so they still get versioned and changelogged —
-they just are not published to npm.
+Private workspaces such as `lynxtron-go` and the CLI are versioned and
+changelogged but never published to npm. Public showcases and the shared
+config package are published.
+
+For PRs with public package bumps, CI builds the packages on macOS and
+packs them with pnpm to resolve `workspace:` and `catalog:` dependencies.
+It checks the tarballs for the desktop host, bundle, and declared web entry,
+then sends those same tarballs to [pkg.pr.new](https://github.com/apps/pkg-pr-new).
+Install that GitHub App for this repo to enable the PR install links.
+No npm credentials are used. These are npm-layout previews (`dist/desktop/`);
+native binaries match the build runner. The Go gallery consumes separate
+per-platform archives (`dist_precompiled/`). The preview uses the same
+dependency ranges as `pnpm pack`; pkg.pr.new does not rewrite sibling
+dependencies inside prebuilt tarballs.
+
+### Bootstrap a new npm package
+
+PR CI compares public workspace names against the PR base, including renames
+and conversions from private to public. It requires at least one version on the
+public registry other than npm's automatic `0.0.0-stage`. This is a visibility
+check; public metadata cannot confirm an OIDC policy or its propagation.
+
+1. A maintainer with access to `@lynxtron-examples` should check the name on
+   `https://registry.npmjs.org` first. For a new name, use a clean temporary
+   directory containing **only** a reviewed `package.json` with the intended
+   `name` and `"version": "0.0.0-oidc-bootstrap.0"`. Do not publish the PR
+   workspace or consume its intended release version.
+2. From that directory, [publish directly](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/#direct-publishing)
+   with `npm publish --access public --tag oidc-bootstrap --registry=https://registry.npmjs.org`
+   and complete the maintainer account's 2FA prompt. If you want a separate
+   review before the bootstrap version goes live, use `npm stage publish` with
+   the same flags instead (npm >=11.15, Node >=22.14), then review and approve
+   the stage with 2FA. If that version is already staged, inspect it with
+   `npm stage list <package>` before retrying.
+3. In the package's [Trusted Publisher settings](https://docs.npmjs.com/trusted-publishers/),
+   select GitHub Actions, repository `lynx-community/lynxtron-examples`,
+   workflow **filename** `release.yml`, environment `npm`, allowed action
+   **`npm publish`**. From an authenticated maintainer shell, check
+   `npm trust list @lynxtron-examples/<name> --json --registry=https://registry.npmjs.org`
+   for that identity and `createPackage`. `createStagedPackage` alone only
+   permits staging. Once a bootstrap version is visible and trust is configured,
+   rerun CI. For a name already published, verify ownership and trust; there
+   is no need to publish another placeholder.
 
 ### 2. Merge to `main` → "Version Packages" PR
 
@@ -524,10 +564,14 @@ files from the pending changesets.
 
 Merging that PR triggers publishing:
 
-- **npm** — the public `@lynxtron-examples/*` packages are published to the npm
-  registry via `changeset publish` using npm **OIDC trusted publishing** (no
-  long-lived `NPM_TOKEN`). `@lynxtron-examples/cli` is `private: true` — it is
-  bundled inside Lynxtron Go at build time and is not published to npm.
+- **npm** — Changesets CLI v3 and Action v2 select a publish plan. A macOS
+  job builds the npm payloads (including Notes web) and packs that plan. A
+  separate job in the `npm` environment directly publishes the packed artifact
+  with OIDC and provenance. It does not rebuild, push tags, or create GitHub
+  Releases. `stagedPublishing` is explicitly `false`. Switching routine
+  releases to staging requires pnpm >=11.3 (this repo pins 10.15.1), the
+  `createStagedPackage` trusted-publisher permission, and a maintainer to
+  approve each batch before treating npm versions as available.
 - **GitHub Release** — when the push increases `lynxtron-go/package.json`'s version
   and no pending changesets remain, the successful Release job automatically calls
   `release-installers.yml`. A `lynxtron-go-v<version>` release is created with:
@@ -539,22 +583,25 @@ Merging that PR triggers publishing:
     `.node` addons are host-platform specific. Standalone cases without that metadata, such as
     `codex-demo`, are not included in release artifacts.
 
-Native artifacts (installers + showcase tarballs) are built on their matching OS
-runner. The npm publish requires each `@lynxtron-examples/*` package on npmjs
-to have an OIDC trusted publisher configured, pointing at this repository's
-`Release` workflow (`.github/workflows/release.yml`).
+When only a distributed showcase version changes, the workflow verifies the
+existing stable Go Release, runtime and ancestry **before** npm publication,
+then calls `release-showcases.yml` to update that Go channel. A missing base
+Release is repaired by recovering the installer for the original Go bump;
+the showcase workflow cannot create an empty base Release.
 
 Go is private: its version bump, **not** Changesets' `publishedPackages` output,
 triggers installers. Include a `lynxtron-go` changeset for runtime upgrades or
 other changes that need a new app distribution. A normal main push without a Go
-version bump does not publish installers. Merging the version PR is the release
-approval point; no subsequent manual dispatch is needed.
+version bump does not publish installers. A private-only bump still runs the
+native release even if Changesets finds nothing to send to npm. Merging the
+version PR is the release approval point; no subsequent manual dispatch is needed.
 
 The Go package version is the single source for the app version and stable tag.
 Both OS builds check out the exact publishing commit, use the frozen lockfile,
 and bake the same release tag into showcase download URLs. This does not force
 the separately versioned Lynxtron runtime or showcase packages to share Go's
-version number. A Release is uploaded only after both platforms succeed.
+version number. A Release is uploaded only after macOS arm64, macOS x64 and
+Windows x64 all succeed.
 
 For a failed installer build, use **Re-run failed jobs** on the original run;
 this retains the original SHA even if main has advanced and does not require a
@@ -563,6 +610,12 @@ previews or deliberate retries. Leave `tag` empty, or supply the exact generated
 tag as an assertion; arbitrary tags are rejected. An existing tag pointing at
 another commit is rejected rather than having its assets replaced. Do not run
 from a newer main commit with the same Go version to retry an older release.
+
+For an npm PUT `E404`, verify the exact trusted publisher and allowed action,
+even if `npm view` already shows a version. For `E409` mentioning a staged
+version, inspect the existing stage and registry contents first. Once npm has
+succeeded, retry only the failed GitHub distribution jobs. A consumer install
+failure after publication is a separate package issue.
 
 ### Building release artifacts locally
 

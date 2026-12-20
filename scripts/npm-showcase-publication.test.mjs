@@ -14,6 +14,7 @@ const PUBLIC_SHOWCASES = [
   'native-texture-canvas',
   'node-api-module',
   'system-monitor',
+  'system-webview',
   'todolist',
 ];
 
@@ -164,9 +165,4 @@ test('npm packs retain release files and exclude intermediate output', () => {
       rmSync(root, { recursive: true, force: true });
     }
   }
-});
-
-test('npm publication builds the Notes web host used by the documentation site', () => {
-  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url)));
-  assert.match(pkg.scripts.release, /cross-platform-notes run build:web && changeset publish/);
 });

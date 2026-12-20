@@ -8,6 +8,9 @@ on:
 env:
   CI: 1
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -18,24 +21,28 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout Repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Fetch full history so `changeset status` can diff against the base.
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: ./.github/actions/release-tools
 
       - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check newly public workspace packages on npm
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          npm i -g corepack@latest --force
-          corepack enable
-          pnpm install
+          base="$RUNNER_TEMP/bootstrap-base"
+          git worktree add --quiet --detach "$base" "$BASE_SHA"
+          trap 'git worktree remove --force "$base"' EXIT
+          node scripts/check-npm-bootstrap.mjs "$base"
 
       - name: Test release version contract
-        run: node --test scripts/go-release.test.mjs scripts/pending-changesets.test.mjs scripts/release-platform.test.mjs scripts/verify-native-arch.test.mjs scripts/release-assets.test.mjs scripts/showcase-channel.test.mjs scripts/changeset-release.test.mjs scripts/verify-go-latest.test.mjs
+        run: node --test scripts/check-npm-bootstrap.test.mjs scripts/go-release.test.mjs scripts/pending-changesets.test.mjs scripts/release-platform.test.mjs scripts/verify-native-arch.test.mjs scripts/release-assets.test.mjs scripts/showcase-channel.test.mjs scripts/changeset-release.test.mjs scripts/verify-go-latest.test.mjs
 
       - name: Verify no required build scripts were skipped
         run: pnpm ignored-builds
@@ -50,10 +57,24 @@ jobs:
         run: pnpm --filter lynxtron-go run typecheck
 
       - name: Changeset status
+        id: changeset
         # Skip on the auto-generated Version Packages PR. That PR consumes
         # changesets (deletes .changeset/*.md and bumps package.json), and
         # `changeset version` also reformats every workspace package.json,
         # so `changeset status` will always report "changed but no changeset"
         # on this branch.
-        if: github.event.pull_request.head.ref != 'changeset-release/main'
-        run: pnpm changeset status --verbose --since ${{ github.event.pull_request.base.sha }}
+        if: github.event.pull_request.head.repo.full_name != github.repository || github.head_ref != 'changeset-release/main'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm changeset status --verbose --since "$BASE_SHA" --output "$RUNNER_TEMP/pr-status.json"
+
+      - name: Build and verify PR preview tarballs
+        if: steps.changeset.outcome == 'success'
+        run: pnpm run build:npm "$RUNNER_TEMP/pr-status.json" "$RUNNER_TEMP/npm-preview"
+
+      - name: Publish verified tarballs to pkg.pr.new
+        if: steps.changeset.outcome == 'success'
+        run: |
+          if [[ -d "$RUNNER_TEMP/npm-preview" ]]; then
+            pnpm exec pkg-pr-new publish --no-template --commentWithSha --packageManager=pnpm "$RUNNER_TEMP/npm-preview/"*.tgz
+          fi

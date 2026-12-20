@@ -161,9 +161,13 @@ verification, so nobody later "fixes" it back.
 ### Release pipeline
 
 - Versioning/publishing is driven by **Changesets** + GitHub Actions (`.github/workflows/`):
-  - `ci.yml` — PR validation (install, build tooling, test, typecheck, `changeset status`)
-  - `release.yml` — on push to `main`, opens a "Version Packages" PR; merging it publishes
-    updated `@lynxtron-examples/*` packages to npm (token-based, `NPM_CONFIG_PROVENANCE: true`)
+  - `ci.yml` — PR validation, npm bootstrap check for new public workspaces,
+    and pkg.pr.new tarballs for public packages bumped by PR changesets
+  - `release.yml` — Changesets v3 / Action v2: select mode, update the Version
+    Packages PR or build and pack on macOS, then directly publish the packed
+    tarballs using npm OIDC (`release.yml`, environment `npm`) and provenance
+  - `release-showcases.yml` — publish per-platform archives to an existing Go
+    channel on standalone showcase bumps; preflight the stable base before npm
   - `release-installers.yml` — automatically called after a successful Release job
     when the push bumps Go's version and no pending changesets remain. Go is private,
     so the trigger does not depend on npm's published package list. Builds mac dmg,

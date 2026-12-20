@@ -80,6 +80,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // Require an existing stable Go distribution. A showcase cannot silently
     // upgrade the runtime shipped in that already-installed application.
     const baseTag = `lynxtron-go-v${version}`;
+    if (!releaseExists(repo, baseTag)) {
+      throw Error(`Missing stable Go Release ${baseTag}. Recover the installer release for the original Go version bump, then re-run failed jobs on this run.`);
+    }
     const release = JSON.parse(gh('release', 'view', baseTag, '--repo', repo, '--json', 'isDraft,isPrerelease'));
     if (release.isDraft || release.isPrerelease) throw Error('Stable Go release required');
     const runtime = runtimeAt(baseTag);
