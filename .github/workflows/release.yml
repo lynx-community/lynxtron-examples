@@ -22,7 +22,7 @@ jobs:
       packages: ${{ steps.packages.outputs.releases }}
       go-version: ${{ steps.go.outputs.version }}
       installers: ${{ steps.pending.outputs.has-changesets == 'false' && steps.go.outputs.changed == 'true' }}
-      showcases: ${{ steps.pending.outputs.has-changesets == 'false' && steps.go.outputs.changed == 'false' && steps.go.outputs.showcases-changed == 'true' }}
+      showcases: ${{ steps.channel.outputs.required }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -48,6 +48,18 @@ jobs:
         run: |
           releases=$(jq -ce 'select(.version == 1) | [.plan[][] | select(.kind == "publish") | {name, version, tag}]' "$RUNNER_TEMP/selected-plan/publish-plan.json")
           echo "releases=$releases" >> "$GITHUB_OUTPUT"
+      - id: channel
+        if: steps.pending.outputs.has-changesets == 'false' && steps.go.outputs.changed == 'false'
+        env:
+          PLANNED_RELEASES: ${{ steps.packages.outputs.releases || '[]' }}
+          SHOWCASES_CHANGED: ${{ steps.go.outputs.showcases-changed }}
+        run: node scripts/showcase-channel.mjs required
+      - name: Wait for the stable Go installers before releasing standalone showcases
+        if: steps.channel.outputs.required == 'true'
+        timeout-minutes: 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/showcase-channel.mjs prepare --wait-for-installers
 
   version-pr:
     name: Update Version Packages PR

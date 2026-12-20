@@ -2,8 +2,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { verifyLatest } from './verify-go-latest.mjs';
 
 export const slugs = ['mac-arm64', 'mac-x64', 'win-x64'];
+export function requiresChannel(changed, releases, manifests) {
+  const names = new Set(manifests.filter(pkg => pkg.showcase && pkg.showcase.distribution !== 'builtin').map(pkg => pkg.name));
+  return changed || releases.some(release => names.has(release.name));
+}
+
+export async function requireInstallers(tag, readRelease, attempts = 1, wait = delay) {
+  for (let i = 0; i < attempts; i++) {
+    // Registry/transport failures must fail immediately, not look like a build in progress.
+    const release = readRelease();
+    try {
+      if (!release) throw Error(`Missing stable Go Release ${tag}`);
+      verifyLatest(release, tag);
+      return;
+    } catch (error) {
+      if (i + 1 === attempts) {
+        throw Error(`${error.message}. Recover the installer for the original Go version bump and retry this run.`);
+      }
+      if (i === 0) console.log(`${error.message}; waiting for ${tag}'s installers.`);
+      await wait(30_000);
+    }
+  }
+}
 export function releaseExists(repo, tag, run = execFileSync) {
   const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
   let result;
@@ -70,7 +94,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const sha = git('rev-parse', 'HEAD');
   const meta = identity(version, sha);
   const repo = process.env.GITHUB_REPOSITORY;
-  if (process.argv[2] === 'prepare') {
+  if (process.argv[2] === 'required') {
+    // A docs-only push can retry a package that npm rejected on a prior push.
+    const manifests = fs.readdirSync('showcases').map(dir => `showcases/${dir}/package.json`)
+      .filter(file => fs.existsSync(file)).map(read);
+    output({ required: requiresChannel(process.env.SHOWCASES_CHANGED === 'true', JSON.parse(process.env.PLANNED_RELEASES), manifests) });
+  } else if (process.argv[2] === 'prepare') {
     if (process.env.VALIDATION_ONLY === 'true') {
       output({ ...meta, runtime: runtimeAt('HEAD') });
       process.exit(0); // Build artifacts only; never enters the publishing job.
@@ -80,8 +109,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // Require an existing stable Go distribution. A showcase cannot silently
     // upgrade the runtime shipped in that already-installed application.
     const baseTag = `lynxtron-go-v${version}`;
-    const release = JSON.parse(gh('release', 'view', baseTag, '--repo', repo, '--json', 'isDraft,isPrerelease'));
-    if (release.isDraft || release.isPrerelease) throw Error('Stable Go release required');
+    const waitForInstallers = process.argv.includes('--wait-for-installers');
+    await requireInstallers(baseTag, () => releaseExists(repo, baseTag)
+      ? JSON.parse(gh('api', `repos/${repo}/releases/tags/${baseTag}`, '--jq',
+        '{tag_name, draft, prerelease, assets: [.assets[] | {name, state, size}]}'))
+      : null, waitForInstallers ? 61 : 1);
+    // The matching installer may have created the tag after checkout.
+    if (waitForInstallers) git('fetch', 'origin', `refs/tags/${baseTag}:refs/tags/${baseTag}`);
     const runtime = runtimeAt(baseTag);
     if (!runtime || runtime !== runtimeAt('HEAD')) throw Error('Runtime changed: bump and release Go first');
     git('merge-base', '--is-ancestor', baseTag, 'HEAD');
