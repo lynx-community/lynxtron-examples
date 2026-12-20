@@ -68,12 +68,18 @@ importers:
       app-builder-lib:
         specifier: 26.13.0
         version: 26.13.0(dmg-builder@26.13.0)(electron-builder-squirrel-windows@26.13.0)
+      cross-spawn:
+        specifier: 7.0.6
+        version: 7.0.6
       dmg-builder:
         specifier: 26.13.0
         version: 26.13.0(electron-builder-squirrel-windows@26.13.0)
       electron-builder-squirrel-windows:
         specifier: 26.13.0
         version: 26.13.0(dmg-builder@26.13.0)
+      pkg-pr-new:
+        specifier: 0.0.96
+        version: 0.0.96
       verdaccio:
         specifier: 6.3.2
         version: 6.3.2(encoding@0.1.13)(typanion@3.14.0)
@@ -4670,6 +4676,10 @@ packages:
 
   pino@9.14.0:
     resolution: {integrity: sha512-8OEwKp5juEvb/MjpIc4hjqfgCNysrS94RIOMXYvpYCdm/jglrKEiAYmiumbmGhCvs+IcInsphYDFwqrjr7398w==}
+    hasBin: true
+
+  pkg-pr-new@0.0.96:
+    resolution: {integrity: sha512-Bf+yC07plGl4//ojB/w8JM15+k+EXU7t5dfDTgOo5sNCAM9Ap7ZLQ9CKnqG4Pt5MuY3iIA/lc0iDz8ARJSDI9w==}
     hasBin: true
 
   pkijs@3.4.0:
@@ -10566,6 +10576,8 @@ snapshots:
       safe-stable-stringify: 2.5.0
       sonic-boom: 4.2.1
       thread-stream: 3.2.0
+
+  pkg-pr-new@0.0.96: {}
 
   pkijs@3.4.0:
     dependencies:

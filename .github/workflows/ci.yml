@@ -60,10 +60,25 @@ jobs:
         run: pnpm --filter lynxtron-go run typecheck
 
       - name: Changeset status
+        id: changeset
         # Skip on the auto-generated Version Packages PR. That PR consumes
         # changesets (deletes .changeset/*.md and bumps package.json), and
         # `changeset version` also reformats every workspace package.json,
         # so `changeset status` will always report "changed but no changeset"
         # on this branch.
-        if: github.event.pull_request.head.ref != 'changeset-release/main'
-        run: pnpm changeset status --verbose --since ${{ github.event.pull_request.base.sha }}
+        if: github.event.pull_request.head.repo.full_name != github.repository || github.head_ref != 'changeset-release/main'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm changeset status --verbose --since "$BASE_SHA" --output "$RUNNER_TEMP/pr-status.json"
+
+      - name: Build and verify PR preview tarballs
+        if: steps.changeset.outcome == 'success'
+        run: pnpm run build:npm "$RUNNER_TEMP/pr-status.json" "$RUNNER_TEMP/npm-preview"
+
+      - name: Publish verified tarballs to pkg.pr.new
+        continue-on-error: true
+        if: steps.changeset.outcome == 'success'
+        run: |
+          if [[ -d "$RUNNER_TEMP/npm-preview" ]]; then
+            pnpm exec pkg-pr-new publish --no-template --commentWithSha --packageManager=pnpm "$RUNNER_TEMP/npm-preview/"*.tgz
+          fi
