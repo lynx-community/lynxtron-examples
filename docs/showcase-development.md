@@ -514,6 +514,17 @@ Private workspaces such as `lynxtron-go` and the CLI are versioned and
 changelogged but never published to npm. Public showcases and the shared
 config package are published.
 
+For PRs with public package bumps, CI builds the packages on macOS and
+packs them with pnpm to resolve `workspace:` and `catalog:` dependencies.
+It checks the tarballs for the desktop host, bundle, and declared web entry,
+then sends those same tarballs to [pkg.pr.new](https://github.com/apps/pkg-pr-new).
+Install that GitHub App for this repo to enable the PR install links.
+No npm credentials are used. These are npm-layout previews (`dist/desktop/`);
+native binaries match the build runner. The Go gallery consumes separate
+per-platform archives (`dist_precompiled/`). The preview uses the same
+dependency ranges as `pnpm pack`; pkg.pr.new does not rewrite sibling
+dependencies inside prebuilt tarballs.
+
 ### Bootstrap a new npm package
 
 PR CI compares public workspace names against the PR base, including renames
