@@ -495,8 +495,8 @@ GH_TOKEN=$(gh auth token) \
 
 ## Release
 
-Releases are driven by [Changesets](https://github.com/changesets/changesets) and
-GitHub Actions. There is no manual `npm publish` or hand-cut tag.
+Routine releases use [Changesets](https://github.com/changesets/changesets) and
+GitHub Actions. A new npm package needs a one-time maintainer bootstrap.
 
 ### 1. Add a changeset with your change
 
@@ -510,9 +510,38 @@ Pick the affected packages and a bump level (`patch` / `minor` / `major`), then
 commit the generated `.changeset/*.md` file. CI checks (`changeset status`) fail a
 PR that changes source without a changeset.
 
-Note: showcases and `lynxtron-go` are `private`, but `.changeset/config.json` sets
-`privatePackages.version: true`, so they still get versioned and changelogged —
-they just are not published to npm.
+Private workspaces such as `lynxtron-go` and the CLI are versioned and
+changelogged but never published to npm. Public showcases and the shared
+config package are published.
+
+### Bootstrap a new npm package
+
+PR CI compares public workspace names against the PR base, including renames
+and conversions from private to public. It requires at least one version on the
+public registry other than npm's automatic `0.0.0-stage`. This is a visibility
+check; public metadata cannot confirm an OIDC policy or its propagation.
+
+1. A maintainer with access to `@lynxtron-examples` should check the name on
+   `https://registry.npmjs.org` first. For a new name, use a clean temporary
+   directory containing **only** a reviewed `package.json` with the intended
+   `name` and `"version": "0.0.0-oidc-bootstrap.0"`. Do not publish the PR
+   workspace or consume its intended release version.
+2. From that directory, [publish directly](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/#direct-publishing)
+   with `npm publish --access public --tag oidc-bootstrap --registry=https://registry.npmjs.org`
+   and complete the maintainer account's 2FA prompt. If you want a separate
+   review before the bootstrap version goes live, use `npm stage publish` with
+   the same flags instead (npm >=11.15, Node >=22.14), then review and approve
+   the stage with 2FA. If that version is already staged, inspect it with
+   `npm stage list <package>` before retrying.
+3. In the package's [Trusted Publisher settings](https://docs.npmjs.com/trusted-publishers/),
+   select GitHub Actions, repository `lynx-community/lynxtron-examples`,
+   workflow **filename** `release.yml`, environment `npm`, allowed action
+   **`npm publish`**. From an authenticated maintainer shell, check
+   `npm trust list @lynxtron-examples/<name> --json --registry=https://registry.npmjs.org`
+   for that identity and `createPackage`. `createStagedPackage` alone only
+   permits staging. Once a bootstrap version is visible and trust is configured,
+   rerun CI. For a name already published, verify ownership and trust; there
+   is no need to publish another placeholder.
 
 ### 2. Merge to `main` → "Version Packages" PR
 
@@ -563,6 +592,12 @@ previews or deliberate retries. Leave `tag` empty, or supply the exact generated
 tag as an assertion; arbitrary tags are rejected. An existing tag pointing at
 another commit is rejected rather than having its assets replaced. Do not run
 from a newer main commit with the same Go version to retry an older release.
+
+For an npm PUT `E404`, verify the exact trusted publisher and allowed action,
+even if `npm view` already shows a version. For `E409` mentioning a staged
+version, inspect the existing stage and registry contents first. Once npm has
+succeeded, retry only the failed GitHub distribution jobs. A consumer install
+failure after publication is a separate package issue.
 
 ### Building release artifacts locally
 
