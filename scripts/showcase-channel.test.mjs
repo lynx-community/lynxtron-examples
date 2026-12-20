@@ -1,11 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { identity, buildIndex, slugs, runtimeVersionFromWorkspace, releaseExists } from './showcase-channel.mjs';
+import { identity, buildIndex, slugs, runtimeVersionFromWorkspace, releaseExists, requiresChannel, requireInstallers } from './showcase-channel.mjs';
+import { installers } from './verify-go-latest.mjs';
 import fs from 'node:fs';
 const version = '0.1.13', sha = 'a'.repeat(40);
 const pkg = { name: '@lynxtron-examples/browser', version: '0.1.1', showcase: { description: 'Browser' } };
 const assets = slugs.map(slug => `lynxtron-examples-browser-${slug}.tgz`);
 const repo = 'lynx-community/lynxtron-examples';
+test('a docs-only push must gate a pending showcase and update its channel', () => {
+  const manifests = [pkg, { name: 'starter', showcase: { distribution: 'builtin' } }, { name: 'config' }];
+  assert.equal(requiresChannel(false, [{ name: pkg.name }], manifests), true);
+  assert.equal(requiresChannel(false, [{ name: 'starter' }, { name: 'config' }], manifests), false);
+  assert.equal(requiresChannel(true, [], manifests), true); // npm already succeeded on an earlier attempt
+});
+
+test('wait for a complete tagged installer release, but stop on timeout or transport errors', async () => {
+  const tag = `lynxtron-go-v${version}`;
+  const complete = { tag_name: tag, draft: false, prerelease: false, assets: installers.map(name => ({ name, state: 'uploaded', size: 1 })) };
+  const incomplete = { ...complete, assets: complete.assets.slice(1) };
+  const sequence = [null, incomplete, complete];
+  const wait = async () => {};
+  await requireInstallers(tag, () => sequence.shift(), 3, wait);
+  await assert.rejects(requireInstallers(tag, () => incomplete, 2, wait), /missing installer/);
+  await assert.rejects(requireInstallers(tag, () => { throw Error('HTTP 403'); }, 2, assert.fail), /403/);
+});
 test('release lookup queries exactly one tag and projects before buffering', () => {
   for (const tag of [identity(version, sha).channel, identity(version, sha).tag, 'tag/with/slashes']) {
     let calls = 0;

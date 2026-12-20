@@ -583,6 +583,14 @@ Merging that PR triggers publishing:
     `.node` addons are host-platform specific. Standalone cases without that metadata, such as
     `codex-demo`, are not included in release artifacts.
 
+For a standalone showcase, both a version bump on the push and an unpublished
+showcase in the Changesets plan trigger the same Go channel check. Before npm
+publication, CI allows up to 30 minutes for the matching stable release to have
+all three uploaded, nonempty installers, then checks runtime and ancestry.
+After npm succeeds it calls `release-showcases.yml` to update the channel.
+If the base is still missing, recover the installer for the original Go bump
+and rerun the failed jobs; the showcase workflow cannot create an empty base.
+
 Go is private: its version bump, **not** Changesets' `publishedPackages` output,
 triggers installers. Include a `lynxtron-go` changeset for runtime upgrades or
 other changes that need a new app distribution. A normal main push without a Go

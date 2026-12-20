@@ -166,6 +166,8 @@ verification, so nobody later "fixes" it back.
   - `release.yml` — Changesets v3 / Action v2: select mode, update the Version
     Packages PR or build and pack on macOS, then directly publish the packed
     tarballs using npm OIDC (`release.yml`, environment `npm`) and provenance
+  - `release-showcases.yml` — publish per-platform archives to an existing Go
+    channel on standalone showcase bumps; preflight the stable base before npm
   - `release-installers.yml` — automatically called after a successful Release job
     when the push bumps Go's version and no pending changesets remain. Go is private,
     so the trigger does not depend on npm's published package list. Builds mac dmg,
