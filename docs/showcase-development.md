@@ -564,10 +564,14 @@ files from the pending changesets.
 
 Merging that PR triggers publishing:
 
-- **npm** — the public `@lynxtron-examples/*` packages are published to the npm
-  registry via `changeset publish` using npm **OIDC trusted publishing** (no
-  long-lived `NPM_TOKEN`). `@lynxtron-examples/cli` is `private: true` — it is
-  bundled inside Lynxtron Go at build time and is not published to npm.
+- **npm** — Changesets CLI v3 and Action v2 select a publish plan. A macOS
+  job builds the npm payloads (including Notes web) and packs that plan. A
+  separate job in the `npm` environment directly publishes the packed artifact
+  with OIDC and provenance. It does not rebuild, push tags, or create GitHub
+  Releases. `stagedPublishing` is explicitly `false`. Switching routine
+  releases to staging requires pnpm >=11.3 (this repo pins 10.15.1), the
+  `createStagedPackage` trusted-publisher permission, and a maintainer to
+  approve each batch before treating npm versions as available.
 - **GitHub Release** — when the push increases `lynxtron-go/package.json`'s version
   and no pending changesets remain, the successful Release job automatically calls
   `release-installers.yml`. A `lynxtron-go-v<version>` release is created with:
@@ -579,22 +583,19 @@ Merging that PR triggers publishing:
     `.node` addons are host-platform specific. Standalone cases without that metadata, such as
     `codex-demo`, are not included in release artifacts.
 
-Native artifacts (installers + showcase tarballs) are built on their matching OS
-runner. The npm publish requires each `@lynxtron-examples/*` package on npmjs
-to have an OIDC trusted publisher configured, pointing at this repository's
-`Release` workflow (`.github/workflows/release.yml`).
-
 Go is private: its version bump, **not** Changesets' `publishedPackages` output,
 triggers installers. Include a `lynxtron-go` changeset for runtime upgrades or
 other changes that need a new app distribution. A normal main push without a Go
-version bump does not publish installers. Merging the version PR is the release
-approval point; no subsequent manual dispatch is needed.
+version bump does not publish installers. A private-only bump still runs the
+native release even if Changesets finds nothing to send to npm. Merging the
+version PR is the release approval point; no subsequent manual dispatch is needed.
 
 The Go package version is the single source for the app version and stable tag.
 Both OS builds check out the exact publishing commit, use the frozen lockfile,
 and bake the same release tag into showcase download URLs. This does not force
 the separately versioned Lynxtron runtime or showcase packages to share Go's
-version number. A Release is uploaded only after both platforms succeed.
+version number. A Release is uploaded only after macOS arm64, macOS x64 and
+Windows x64 all succeed.
 
 For a failed installer build, use **Re-run failed jobs** on the original run;
 this retains the original SHA even if main has advanced and does not require a

@@ -9,6 +9,9 @@ on:
 env:
   CI: 1
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -19,21 +22,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout Repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Fetch full history so `changeset status` can diff against the base.
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: ./.github/actions/release-tools
 
       - name: Install Dependencies
-        run: |
-          npm i -g corepack@latest --force
-          corepack enable
-          pnpm install
+        run: pnpm install --frozen-lockfile
 
       - name: Check newly public workspace packages on npm
         env:
@@ -45,7 +43,8 @@ jobs:
           node scripts/check-npm-bootstrap.mjs "$base"
 
       - name: Test release version contract
-        run: node --test scripts/check-npm-bootstrap.test.mjs scripts/go-release.test.mjs scripts/pending-changesets.test.mjs scripts/release-platform.test.mjs scripts/verify-native-arch.test.mjs scripts/release-assets.test.mjs scripts/showcase-channel.test.mjs scripts/changeset-release.test.mjs scripts/verify-go-latest.test.mjs
+        # The tag guard runs inside the serialized npm publish job.
+        run: node --test scripts/check-npm-bootstrap.test.mjs scripts/check-publish-tags.test.mjs scripts/go-release.test.mjs scripts/pending-changesets.test.mjs scripts/release-platform.test.mjs scripts/verify-native-arch.test.mjs scripts/release-assets.test.mjs scripts/showcase-channel.test.mjs scripts/changeset-release.test.mjs scripts/verify-go-latest.test.mjs
 
       - name: Verify no required build scripts were skipped
         run: pnpm ignored-builds
