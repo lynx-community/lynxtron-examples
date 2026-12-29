@@ -14,7 +14,9 @@
   "files": [
     "src",
     "scripts",
-    "dist/desktop",
+    "dist/desktop/*",
+    "!dist/desktop/.lynxtron",
+    "!dist/desktop/.lynxtron/**",
     "lynx.config.ts",
     "rspack.config.ts",
     "tsconfig.base.json",
