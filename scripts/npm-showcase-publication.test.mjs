@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+
+const cliRequire = createRequire(new URL('../packages/cli/package.json', import.meta.url));
+const tar = cliRequire('tar');
 
 const PUBLIC_SHOWCASES = [
   'benchmark',
@@ -15,6 +19,27 @@ const PUBLIC_SHOWCASES = [
   'node-api-module',
   'system-monitor',
   'todolist',
+];
+
+const BROWSER_RELEASE_FILES = [
+  'dist/desktop/main.js',
+  'dist/desktop/preload.js',
+  'dist/desktop/package.json',
+  'scripts/check-dist.mjs',
+  'scripts/check-release.mjs',
+  'lynx.config.ts',
+  'rspack.config.ts',
+  'tsconfig.base.json',
+  'thumbnail.png',
+  'thumbnail.svg',
+  'LICENSE',
+];
+
+const BROWSER_EXCLUDED_NPM_FILES = [
+  'dist/desktop/.lynxtron/manifest.json',
+  'dist/desktop/.lynxtron/native/node_modules/@lynx-js/cef-webview/lynx.lib.json',
+  'dist/desktop/.lynxtron/native/node_modules/@lynx-js/cef-webview/dist/darwin/arm64/cef_extension.node',
+  'dist/desktop/.lynxtron/native/node_modules/@lynx-js/cef-webview/dist/darwin/arm64/frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework',
 ];
 
 const NATIVE_TEXTURE_CANVAS_RELEASE_FILES = [
@@ -113,6 +138,9 @@ test('npm packs retain release files and exclude intermediate output', () => {
       if (pkg.showcase.targets?.includes('web')) {
         fixtureFiles.push('dist/web/index.html', 'src/main/web/web-host.ts');
       }
+      if (name === 'browser') {
+        fixtureFiles.push(...BROWSER_RELEASE_FILES, ...BROWSER_EXCLUDED_NPM_FILES);
+      }
       if (name === 'native-texture-canvas') {
         fixtureFiles.push(...NATIVE_TEXTURE_CANVAS_RELEASE_FILES);
       }
@@ -146,6 +174,13 @@ test('npm packs retain release files and exclude intermediate output', () => {
         assert.ok(packedFiles.includes('dist/web/index.html'),
           `${name} must pack the web host`);
       }
+      if (name === 'browser') {
+        for (const file of BROWSER_RELEASE_FILES) {
+          assert.ok(packedFiles.includes(file), `${name} must pack ${file}`);
+        }
+        assert.ok(!packedFiles.some(file => file.startsWith('dist/desktop/.lynxtron/')),
+          `${name} must not pack staged .lynxtron runtime assets to npm`);
+      }
       if (name === 'native-texture-canvas') {
         for (const file of NATIVE_TEXTURE_CANVAS_RELEASE_FILES) {
           assert.ok(packedFiles.includes(file), `${name} must pack ${file}`);
@@ -163,6 +198,65 @@ test('npm packs retain release files and exclude intermediate output', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }
+});
+
+test('browser pnpm pack omits staged .lynxtron runtime assets while retaining docs files', () => {
+  const pkg = readShowcasePackage('browser');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'lynxtron-browser-pnpm-pack-'));
+  try {
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+      name: pkg.name,
+      version: '0.0.0',
+      files: pkg.files,
+    }));
+
+    const fixtureFiles = [
+      'src/app/App.tsx',
+      'dist/desktop/main.lynx.bundle',
+      'output/bundle/lynx/main.lynx.bundle',
+      'README.md',
+      ...BROWSER_RELEASE_FILES,
+      ...BROWSER_EXCLUDED_NPM_FILES,
+    ];
+    for (const file of fixtureFiles) {
+      const filePath = path.join(root, file);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      writeFileSync(filePath, `${file}\n`);
+    }
+
+    const result = spawnSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
+      ['pack', '--pack-destination', root], {
+      cwd: root,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    });
+    assert.equal(result.status, 0, `browser pnpm pack failed: ${result.stderr}`);
+    const tgzName = fs.readdirSync(root).find(file => file.endsWith('.tgz'));
+    assert.ok(tgzName, 'pnpm pack must produce a .tgz archive');
+    const packedEntries = [];
+    tar.t({
+      file: path.join(root, tgzName),
+      sync: true,
+      onReadEntry: entry => packedEntries.push(entry.path),
+    });
+
+    for (const file of [
+      'package/dist/desktop/main.lynx.bundle',
+      'package/dist/desktop/main.js',
+      'package/dist/desktop/preload.js',
+      'package/dist/desktop/package.json',
+      'package/src/app/App.tsx',
+      'package/thumbnail.png',
+    ]) {
+      assert.ok(packedEntries.includes(file), `browser pnpm pack must include ${file}`);
+    }
+    assert.ok(!packedEntries.some(file => file.startsWith('package/dist/desktop/.lynxtron/')),
+      'browser pnpm pack must exclude dist/desktop/.lynxtron/**');
+    assert.ok(!packedEntries.some(file => file.startsWith('package/output/')),
+      'browser pnpm pack must exclude output/**');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
